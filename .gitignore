@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Secrets
+.streamlit/secrets.toml
+.env
+
+# Database
+electricity_users.db
+
+# VS Code
+.vscode/
+
+# Temporary files
+*.log
+.DS_Store
