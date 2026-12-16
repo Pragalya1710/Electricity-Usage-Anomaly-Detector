@@ -32,7 +32,7 @@ from database import (
     get_anomaly_history,
     get_anomaly_details,
     log_activity,
-    get_activity_logs
+    get_activity_logs,
     make_admin
 )
 
