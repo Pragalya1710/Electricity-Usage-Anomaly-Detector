@@ -33,6 +33,7 @@ from database import (
     get_anomaly_details,
     log_activity,
     get_activity_logs
+    make_admin
 )
 
 
@@ -61,7 +62,10 @@ def load_custom_css():
 load_custom_css()
 
 create_database()
-
+# One-time admin account setup
+if "admin" in st.secrets:
+    admin_username = st.secrets["admin"]["username"]
+    make_admin(admin_username)
 
 # ==========================================
 # SESSION MANAGEMENT
