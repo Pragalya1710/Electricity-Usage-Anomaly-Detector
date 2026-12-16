@@ -2,6 +2,12 @@
 
 A final-year-project starter implementation using Python, Streamlit, Pandas, Matplotlib, and the Isolation Forest machine-learning algorithm.
 
+## 🚀 Live Demo
+
+Click below to access the deployed application:
+
+[Open Electricity Usage Anomaly Detector](https://electricity-usage-anomaly-detector-cprcm69aj5pg5dvrnql6wg.streamlit.app/)
+
 ## Features
 - Upload a CSV containing electricity readings.
 - Select the numeric electricity-usage column.
