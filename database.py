@@ -57,6 +57,12 @@ def create_database():
         )
     """)
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS admin_contacts (
+            username TEXT PRIMARY KEY,
+            email TEXT NOT NULL
+        )
+    """)
     conn.commit()
     conn.close()
 
@@ -358,3 +364,64 @@ def get_activity_logs():
 # ==========================================
 
 create_database()
+# ==========================================
+# ADMIN EMAIL CONTACTS
+# ==========================================
+import re
+
+def valid_email(email):
+    return bool(re.fullmatch(r"[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+", email))
+
+def register_admin(email, password):
+    email = email.strip().lower()
+    if not valid_email(email) or len(password) < 8:
+        return False
+    salt = secrets.token_hex(16)
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO users (username, password_hash, salt, role) VALUES (?, ?, ?, 'admin')",
+                (email, hash_password(password, salt), salt)
+            )
+            conn.execute("INSERT INTO admin_contacts (username, email) VALUES (?, ?)", (email, email))
+        return True
+    except sqlite3.IntegrityError:
+        return False
+    finally:
+        conn.close()
+
+def get_admin_emails():
+    conn = get_connection()
+    try:
+        return [row[0] for row in conn.execute("""
+            SELECT DISTINCT c.email FROM admin_contacts c
+            JOIN users u ON u.username = c.username
+            WHERE u.role = 'admin'
+        """).fetchall()]
+    finally:
+        conn.close()
+
+def save_admin_email(username, email):
+    email = email.strip().lower()
+    if not valid_email(email):
+        return False
+    conn = get_connection()
+    try:
+        with conn:
+            cur = conn.execute("""
+                INSERT INTO admin_contacts (username, email)
+                SELECT username, ? FROM users WHERE username = ? AND role = 'admin'
+                ON CONFLICT(username) DO UPDATE SET email = excluded.email
+            """, (email, username))
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+def get_admin_email(username):
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT email FROM admin_contacts WHERE username = ?", (username,)).fetchone()
+        return row[0] if row else ""
+    finally:
+        conn.close()

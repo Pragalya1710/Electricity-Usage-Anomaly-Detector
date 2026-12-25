@@ -33,7 +33,11 @@ from database import (
     get_anomaly_details,
     log_activity,
     get_activity_logs,
-    make_admin
+    register_admin,
+    get_admin_emails,
+    save_admin_email,
+    get_admin_email,
+    valid_email
 )
 
 
@@ -62,10 +66,6 @@ def load_custom_css():
 load_custom_css()
 
 create_database()
-# One-time admin account setup
-if "admin" in st.secrets:
-    admin_username = st.secrets["admin"]["username"]
-    make_admin(admin_username)
 
 # ==========================================
 # SESSION MANAGEMENT
@@ -91,7 +91,9 @@ def send_anomaly_email(anomaly_count, total_readings):
 
     password = st.secrets["email"]["password"]
 
-    admin_email = st.secrets["email"]["admin"]
+    admin_emails = get_admin_emails()
+    if not admin_emails:
+        raise ValueError("No admin alert email addresses are configured.")
 
     message = EmailMessage()
 
@@ -99,7 +101,7 @@ def send_anomaly_email(anomaly_count, total_readings):
 
     message["From"] = sender
 
-    message["To"] = admin_email
+    message["To"] = sender
 
     message.set_content(f"""
 Hello Administrator,
@@ -124,7 +126,7 @@ Electricity Usage Anomaly Detector
 
         smtp.login(sender, password)
 
-        smtp.send_message(message)
+        smtp.send_message(message, from_addr=sender, to_addrs=admin_emails)
 
 
 # ==========================================
@@ -260,9 +262,11 @@ if not st.session_state.logged_in:
 
     st.title("⚡ Electricity Usage Anomaly Detector")
 
-    login_tab, register_tab = st.tabs([
+    login_tab, register_tab, admin_login_tab, admin_register_tab = st.tabs([
         "Login",
-        "Create Account"
+        "Create Account",
+        "Admin Login",
+        "Admin Registration"
     ])
 
     # LOGIN
@@ -289,7 +293,7 @@ if not st.session_state.logged_in:
                 password
             )
 
-            if valid:
+            if valid and role == "user":
 
                 st.session_state.logged_in = True
 
@@ -367,6 +371,50 @@ if not st.session_state.logged_in:
 
                 st.error("Username already exists.")
 
+
+    with admin_login_tab:
+        st.subheader("Admin Login")
+        admin_email = st.text_input("Admin email or existing username", key="admin_login_email")
+        admin_password = st.text_input("Password", type="password", key="admin_login_password")
+        if st.button("Login as Admin"):
+            identity = admin_email.strip().lower()
+            valid, role = login_user(identity, admin_password)
+            if not valid and admin_email.strip() != identity:
+                identity = admin_email.strip()
+                valid, role = login_user(identity, admin_password)
+            if valid and role == "admin":
+                st.session_state.logged_in = True
+                st.session_state.username = identity
+                st.session_state.role = "admin"
+                log_activity(identity, "Login", "Admin logged in")
+                st.rerun()
+            else:
+                st.error("Invalid admin credentials.")
+
+    with admin_register_tab:
+        st.subheader("Register as Admin")
+        st.caption("An administrator registration code is required.")
+        email = st.text_input("Admin email address", key="admin_register_email")
+        password = st.text_input("Choose password", type="password", key="admin_register_password")
+        confirm = st.text_input("Confirm password", type="password", key="admin_register_confirm")
+        code = st.text_input("Admin registration code", type="password", key="admin_register_code")
+        if st.button("Register Admin"):
+            import secrets
+            expected = st.secrets.get("admin_registration", {}).get("code", "")
+            if not expected:
+                st.error("Admin registration is not configured.")
+            elif not secrets.compare_digest(code.encode(), str(expected).encode()):
+                st.error("Invalid admin registration code.")
+            elif not valid_email(email.strip()):
+                st.error("Enter a valid email address.")
+            elif len(password) < 8 or password != confirm:
+                st.error("Use matching passwords of at least 8 characters.")
+            elif register_admin(email, password):
+                log_activity(email.strip().lower(), "Registration", "Admin account created")
+                st.success("Admin registered. Use Admin Login to sign in.")
+            else:
+                st.error("This email is already registered. Use a different email.")
+
     st.stop()
 
 
@@ -409,6 +457,17 @@ if st.sidebar.button("Logout"):
 if st.session_state.role == "admin":
 
     st.title("🛡️ Admin Dashboard")
+
+    st.subheader("Admin Alert Email Settings")
+    current_email = get_admin_email(st.session_state.username)
+    alert_email = st.text_input("Your alert email address", value=current_email, key="admin_alert_email")
+    if st.button("Save Alert Email"):
+        if save_admin_email(st.session_state.username, alert_email):
+            st.success("Alert email saved.")
+        else:
+            st.error("Enter a valid email address.")
+    st.caption("Anomaly alerts are sent to all configured admin email addresses.")
+    st.divider()
 
     st.subheader("System Overview")
 
